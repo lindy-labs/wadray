@@ -31,7 +31,6 @@ allow-prebuilt-plugins = ["snforge_std"]
 test = "snforge test"
 
 # for formal verification workflow
-[profile.fv]
+[profile.fv.cairo]
 sierra-replace-ids = true
-sierra-text = true
 inlining-strategy = "avoid"
