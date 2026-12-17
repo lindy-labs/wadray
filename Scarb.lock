@@ -3,22 +3,22 @@ version = 1
 
 [[package]]
 name = "snforge_scarb_plugin"
-version = "0.41.0"
+version = "0.65.0"
 source = "registry+https://scarbs.xyz/"
-checksum = "sha256:7228a3ea74d8decfb2294cee9251b537bbd58b3e243e9327f55e72a99ab5fb53"
+checksum = "sha256:1bee8ed34889c052841a3f159d642fc3932394ebbaaa5c38ef51c47f9a0328a8"
 
 [[package]]
 name = "snforge_std"
-version = "0.41.0"
+version = "0.65.0"
 source = "registry+https://scarbs.xyz/"
-checksum = "sha256:edf116cbf62cbe2487f188cf28ceb9f42b08cfa14e197524281c3ce932f4a5e6"
+checksum = "sha256:b37d86670e0713b710e67e647d6619d417690e26837ca11835a3ba9ecc2d0889"
 dependencies = [
  "snforge_scarb_plugin",
 ]
 
 [[package]]
 name = "wadray"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "snforge_std",
 ]
