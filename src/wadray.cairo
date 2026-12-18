@@ -1,5 +1,5 @@
 use core::fmt::{Debug, Display, Error, Formatter};
-use core::num::traits::{Bounded, One, Pow, Sqrt, Zero};
+use core::num::traits::{Bounded, One, Pow, Sqrt, WideMul, Zero};
 use core::ops::{AddAssign, DivAssign, MulAssign, SubAssign};
 use core::traits::Default;
 use wadray::common::pow;
@@ -100,6 +100,28 @@ pub fn scale_u128_by_ray(lhs: u128, rhs: Ray) -> u128 {
 #[inline]
 pub fn div_u128_by_ray(lhs: u128, rhs: Ray) -> u128 {
     u128_rdiv(lhs, rhs.val)
+}
+
+// `lhs * numerator / denominator`, with the product taken at its full width and truncated once by the division,
+// where `rmul_wr(lhs, rdiv_ww(numerator, denominator))` truncates twice. Panics if `denominator` is zero.
+#[inline]
+pub fn scale_wad_by_ratio(lhs: Wad, numerator: Wad, denominator: Wad) -> Wad {
+    checked_scale_wad_by_ratio(lhs, numerator, denominator).expect('scale_wad_by_ratio')
+}
+
+// `scale_wad_by_ratio`, or `None` if the result exceeds the maximum Wad
+#[inline]
+pub fn checked_scale_wad_by_ratio(lhs: Wad, numerator: Wad, denominator: Wad) -> Option<Wad> {
+    let scaled: u256 = lhs.val.wide_mul(numerator.val) / denominator.val.into();
+    scaled.try_into()
+}
+
+// `scale_wad_by_ratio`, or the maximum Wad if the result exceeds it. A saturated result is not the true value: use it
+// only where the result is compared with a bound below the maximum Wad, which a saturated value exceeds exactly as
+// the true one would.
+#[inline]
+pub fn saturating_scale_wad_by_ratio(lhs: Wad, numerator: Wad, denominator: Wad) -> Wad {
+    checked_scale_wad_by_ratio(lhs, numerator, denominator).unwrap_or(Bounded::MAX)
 }
 
 //
