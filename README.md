@@ -40,6 +40,13 @@ There is also a set of functions for operations involving a `Wad` and a `Ray`:
 
 For multiplication, the prefixes `w` and `r` denote whether the product is divided (i.e. scaled down) by a `Wad` or `Ray` respectively. For division, the prefixes `w` and `r` denote whether the first operand is multiplied (i.e. scaled up) by a `Wad` or `Ray` before the division respectively. 
 
+To scale a `Wad` value by the ratio of two other `Wad` values, i.e. `a * b / c`, the following functions multiply `a` by `b` at full width and divide the product by `c`, so the result is truncated once instead of twice as with `rmul_wr(a, rdiv_ww(b, c))`:
+- `scale_wad_by_ratio(a, b, c)`: Return the result as a `Wad`, and panic if it exceeds the maximum `Wad` value
+- `checked_scale_wad_by_ratio(a, b, c)`: Return `Option::Some<Wad>` if the result is within bounds of `Wad` or `Option::None` otherwise
+- `saturating_scale_wad_by_ratio(a, b, c)`: Return the result as a `Wad`, or the maximum `Wad` value if the result exceeds it. A saturated result is not the true value, so only use it where the result is compared with a bound below the maximum `Wad` value
+
+All three functions panic if `c` is zero.
+
 As these are fixed point operations, do take note that there will be a loss of precision.
 
 #### Exponentiation

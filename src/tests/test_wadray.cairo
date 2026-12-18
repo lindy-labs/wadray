@@ -1,8 +1,10 @@
+use core::cmp::max;
 use core::num::traits::{Bounded, One, Pow, Sqrt, Zero};
 use wadray::tests::utils::assert_equalish;
 use wadray::{
-    BoundedRay, BoundedWad, DIFF, MAX_CONVERTIBLE_WAD, RAY_ONE, Ray, WAD_ONE, Wad, ray_to_wad, rdiv_wr, rdiv_ww,
-    rmul_rw, rmul_wr, wad_to_ray, wdiv_rw, wmul_rw, wmul_wr,
+    BoundedRay, BoundedWad, DIFF, MAX_CONVERTIBLE_WAD, RAY_ONE, Ray, WAD_ONE, Wad, checked_scale_wad_by_ratio,
+    ray_to_wad, rdiv_wr, rdiv_ww, rmul_rw, rmul_wr, saturating_scale_wad_by_ratio, scale_wad_by_ratio, wad_to_ray,
+    wdiv_rw, wmul_rw, wmul_wr,
 };
 
 #[test]
@@ -232,6 +234,94 @@ fn test_div_wad_fail() {
 #[should_panic(expected: ('Division by 0',))]
 fn test_div_ray_fail() {
     let _: Ray = Ray { val: RAY_ONE } / Ray { val: 0 };
+}
+
+// One product and one division: a value scaled by a ratio of itself is the numerator exactly, the quotient is
+// truncated once, and the product is taken at its full width
+#[test]
+fn test_scale_wad_by_ratio() {
+    let value = Wad { val: 100000000000000000001 };
+    let numerator = Wad { val: 133333333332222222200 };
+    assert_eq!(scale_wad_by_ratio(value, numerator, value), numerator, "Incorrect ratio scaling #1");
+
+    // 10 * 2 / 3 = 6.67, truncated to 6
+    assert_eq!(
+        scale_wad_by_ratio(Wad { val: 10 }, Wad { val: 2 }, Wad { val: 3 }),
+        Wad { val: 6 },
+        "Incorrect ratio scaling #2",
+    );
+
+    // The product of the maximum Wad and itself exceeds a u128 before the division
+    let max = BoundedWad::MAX;
+    assert_eq!(scale_wad_by_ratio(max, max, max), max, "Incorrect ratio scaling #3");
+}
+
+#[test]
+#[should_panic(expected: ('scale_wad_by_ratio',))]
+fn test_scale_wad_by_ratio_fail() {
+    let _: Wad = scale_wad_by_ratio(BoundedWad::MAX, Wad { val: 2 * WAD_ONE }, Wad { val: WAD_ONE });
+}
+
+// Only the result is checked: a zero denominator panics in every form
+#[test]
+#[should_panic(expected: ('Division by 0',))]
+fn test_checked_scale_wad_by_ratio_zero_denominator_fail() {
+    let _: Option<Wad> = checked_scale_wad_by_ratio(Wad { val: WAD_ONE }, Wad { val: WAD_ONE }, Wad { val: 0 });
+}
+
+// The checked form is the scaling wherever the result fits a Wad, and `None` from the first value past the maximum
+// Wad; the saturating form returns the maximum Wad there
+#[test]
+fn test_checked_and_saturating_scale_wad_by_ratio_at_max() {
+    let max = BoundedWad::MAX;
+    let one = Wad { val: WAD_ONE };
+    let two = Wad { val: 2 * WAD_ONE };
+
+    assert_eq!(checked_scale_wad_by_ratio(max, one, one), Option::Some(max), "Incorrect checked ratio scaling #1");
+    assert_eq!(saturating_scale_wad_by_ratio(max, one, one), max, "Incorrect saturating ratio scaling #1");
+
+    // The quotient is truncated before it is checked, so a product one wei of numerator past the maximum Wad fits
+    let just_over = Wad { val: WAD_ONE + 1 };
+    assert_eq!(
+        checked_scale_wad_by_ratio(max, just_over, just_over), Option::Some(max), "Incorrect checked ratio scaling #2",
+    );
+
+    assert_eq!(checked_scale_wad_by_ratio(max, two, one), Option::None, "Incorrect checked ratio scaling #3");
+    assert_eq!(saturating_scale_wad_by_ratio(max, two, one), max, "Incorrect saturating ratio scaling #2");
+
+    let first_past_max = Wad { val: Bounded::<u128>::MAX / 2 + 1 };
+    assert_eq!(
+        checked_scale_wad_by_ratio(first_past_max, two, one), Option::None, "Incorrect checked ratio scaling #4",
+    );
+    assert_eq!(
+        checked_scale_wad_by_ratio(Wad { val: Bounded::<u128>::MAX / 2 }, two, one),
+        Option::Some(Wad { val: Bounded::<u128>::MAX - 1 }),
+        "Incorrect checked ratio scaling #5",
+    );
+}
+
+// The three forms agree wherever the result fits a Wad; past the maximum Wad, the checked form is `None` and the
+// saturating form is the maximum Wad
+#[test]
+#[fuzzer(runs: 256, seed: 20261215)]
+fn test_scale_wad_by_ratio_forms_agree(value: u128, numerator: u128, denominator: u128) {
+    let denominator: u128 = max(denominator, 1);
+    let quotient: u256 = value.into() * numerator.into() / denominator.into();
+    let value = Wad { val: value };
+    let numerator = Wad { val: numerator };
+    let denominator = Wad { val: denominator };
+
+    let checked: Option<Wad> = checked_scale_wad_by_ratio(value, numerator, denominator);
+    let saturating: Wad = saturating_scale_wad_by_ratio(value, numerator, denominator);
+    if quotient <= Bounded::<u128>::MAX.into() {
+        let expected = Wad { val: quotient.try_into().unwrap() };
+        assert_eq!(scale_wad_by_ratio(value, numerator, denominator), expected, "Incorrect ratio scaling");
+        assert_eq!(checked, Option::Some(expected), "Incorrect checked ratio scaling");
+        assert_eq!(saturating, expected, "Incorrect saturating ratio scaling");
+    } else {
+        assert_eq!(checked, Option::None, "Incorrect checked ratio scaling past the maximum");
+        assert_eq!(saturating, BoundedWad::MAX, "Incorrect saturating ratio scaling past the maximum");
+    }
 }
 
 #[test]
